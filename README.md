@@ -15,7 +15,7 @@ Te same ramki BRG wpadają na dwa "Pipeline'y":
 `process(frame)`.
 Metoda ta otrzymuję aktualną ramkę i zwraca ramkę wyjściową.
 
-Aktualnie wspierana jest tylko testowa klasa wykonująca medianę.
+Domyślny pipeline OpenCL wykonuje odejmowanie tła metodą GMM.
 
 ### Literatura
 
