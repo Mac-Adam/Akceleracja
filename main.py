@@ -5,6 +5,9 @@ import os
 from frame_reader import load_cap
 
 
+DEFAULT_PIPELINE = os.path.join(os.path.dirname(__file__), "opencl_pipeline.py")
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="OpenCV + OpenCL + MOG")
     parser.add_argument("--source", type=int, default=None, help="Camera index (e.g., '0')")
@@ -18,9 +21,16 @@ def parse_args():
     parser.add_argument(
         "--opencl-path",
         type=str,
-        default=os.path.join(os.path.dirname(__file__), "opencl_pipeline.py"),
+        default=DEFAULT_PIPELINE,
         help="Python file defining Pipeline with a process(frame) method",
     )
+    parser.add_argument(
+        "--kernel",
+        default=os.path.join(os.path.dirname(__file__), "gmm_kernel.cl"),
+        help="Path to the OpenCL GMM kernel file",
+    )
+    parser.add_argument("--gmm-k", type=int, default=3, help="Number of Gaussians per pixel")
+    parser.add_argument("--gmm-alpha", type=float, default=0.01, help="GMM learning rate in (0, 1)")
     parser.add_argument(
         "--fps-limit",
         type=int,
@@ -53,7 +63,14 @@ def main():
     spec = importlib.util.spec_from_file_location("opencl_pipeline", args.opencl_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    pipeline = module.Pipeline()
+    if os.path.realpath(args.opencl_path) == os.path.realpath(DEFAULT_PIPELINE):
+        pipeline = module.Pipeline(
+            kernel_path=args.kernel,
+            num_gaussians=args.gmm_k,
+            alpha=args.gmm_alpha,
+        )
+    else:
+        pipeline = module.Pipeline()
 
     mog_cv2 = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=32, detectShadows=False)
 
