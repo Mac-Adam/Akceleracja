@@ -14,6 +14,7 @@ class OpenCLEngine:
         match_thresh: float = 2.5,
         init_var: float = 225.0,
         min_var: float = 9.0,
+        complexity_prior: float = 0.05,
     ):
         if num_gaussians < 1:
             raise ValueError("num_gaussians must be >= 1.")
@@ -25,6 +26,8 @@ class OpenCLEngine:
             raise ValueError("match_thresh must be positive.")
         if init_var <= 0.0 or min_var <= 0.0:
             raise ValueError("init_var and min_var must be positive.")
+        if not 0.0 <= complexity_prior < 1.0:
+            raise ValueError("complexity_prior must be in [0, 1).")
 
         self.num_gaussians = int(num_gaussians)
         self.alpha = float(alpha)
@@ -32,6 +35,7 @@ class OpenCLEngine:
         self.match_thresh = float(match_thresh)
         self.init_var = float(init_var)
         self.min_var = float(min_var)
+        self.complexity_prior = float(complexity_prior)
 
         platforms = cl.get_platforms()
         if not platforms:
@@ -52,7 +56,9 @@ class OpenCLEngine:
         # Load and Compile GMM Kernel
         kernel_source = Path(kernel_path).read_text(encoding="utf-8")
         self.program = cl.Program(self.ctx, kernel_source).build()
-        self.gmm_kernel = cl.Kernel(self.program, "gmm_kernel")
+        self.adaptive_gmm = "adaptive_gmm_kernel" in self.program.kernel_names.split(";")
+        kernel_name = "adaptive_gmm_kernel" if self.adaptive_gmm else "gmm_kernel"
+        self.gmm_kernel = cl.Kernel(self.program, kernel_name)
 
         # Input image placeholder (lazily initialized on first frame)
         self.d_input_img = None
@@ -62,6 +68,7 @@ class OpenCLEngine:
         self.gmm_means_buf = None
         self.gmm_vars_buf = None
         self.gmm_weights_buf = None
+        self.gmm_active_counts_buf = None
         self.gmm_mask_buf = None
         self.gmm_shape = None
         self.host_mask = None
@@ -98,6 +105,11 @@ class OpenCLEngine:
         self.gmm_weights_buf = cl.Buffer(
             self.ctx, mf.READ_WRITE | mf.COPY_HOST_PTR, hostbuf=zeros_f
         )
+        if self.adaptive_gmm:
+            active_counts = np.zeros(height * width, dtype=np.int32)
+            self.gmm_active_counts_buf = cl.Buffer(
+                self.ctx, mf.READ_WRITE | mf.COPY_HOST_PTR, hostbuf=active_counts
+            )
         self.gmm_mask_buf = cl.Buffer(
             self.ctx, mf.READ_WRITE | mf.COPY_HOST_PTR, hostbuf=zeros_b
         )
@@ -138,18 +150,23 @@ class OpenCLEngine:
             is_blocking=False,
         )
 
-        self.gmm_kernel.set_arg(0, self.d_input_img)
-        self.gmm_kernel.set_arg(1, self.gmm_means_buf)
-        self.gmm_kernel.set_arg(2, self.gmm_vars_buf)
-        self.gmm_kernel.set_arg(3, self.gmm_weights_buf)
-        self.gmm_kernel.set_arg(4, self.gmm_mask_buf)
-        self.gmm_kernel.set_arg(5, np.int32(self.num_gaussians))
-        self.gmm_kernel.set_arg(6, np.float32(self.alpha))
-        self.gmm_kernel.set_arg(7, np.float32(self.bg_thresh))
-        self.gmm_kernel.set_arg(8, np.float32(self.match_thresh))
-        self.gmm_kernel.set_arg(9, np.float32(self.init_var))
-        self.gmm_kernel.set_arg(10, np.float32(self.min_var))
-        self.gmm_kernel.set_arg(11, np.int32(1 if self.gmm_first_frame else 0))
+        kernel_args = (
+            self.d_input_img,
+            self.gmm_means_buf,
+            self.gmm_vars_buf,
+            self.gmm_weights_buf,
+            self.gmm_mask_buf,
+            np.int32(self.num_gaussians),
+            np.float32(self.alpha),
+            np.float32(self.bg_thresh),
+            np.float32(self.match_thresh),
+            np.float32(self.init_var),
+            np.float32(self.min_var),
+            np.int32(self.gmm_first_frame),
+        )
+        if self.adaptive_gmm:
+            kernel_args += (self.gmm_active_counts_buf, np.float32(self.complexity_prior))
+        self.gmm_kernel.set_args(*kernel_args)
 
         # Execute Kernel: Global work size is (width, height)
         cl.enqueue_nd_range_kernel(self.queue, self.gmm_kernel, (width, height), None)

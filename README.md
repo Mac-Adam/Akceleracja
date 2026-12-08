@@ -17,6 +17,15 @@ Metoda ta otrzymuję aktualną ramkę i zwraca ramkę wyjściową.
 
 Domyślny pipeline OpenCL wykonuje odejmowanie tła metodą GMM.
 
+kernel adaptacyjny można uruchomić poleceniem:
+
+```sh
+python main.py --path highway --kernel adaptive_gmm_kernel.cl --gmm-k 5
+```
+
+`--gmm-k` określa wtedy maksymalną liczbę komponentów na piksel,
+a `--gmm-complexity-prior` ustawia parametr redukcji złożoności (domyślnie 0.05).
+
 ### Literatura
 
 - Bazowy artykuł dotyczący MOG - [Adaptive background mixture models for real-time tracking](https://doi.org/10.1109/CVPR.1999.784637)

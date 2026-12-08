@@ -53,6 +53,10 @@ __kernel void gmm_kernel(
         }
     }
 
+    for (int k = 0; k < K; k++)
+        weights[base + k] *= (1.0f - alpha);
+
+        
     if (hit >= 0)
     {
         float mu = means[base + hit];
@@ -64,16 +68,10 @@ __kernel void gmm_kernel(
         float new_var = va + rho * (diff * diff - va);
         vars[base + hit] = (new_var < min_var) ? min_var : new_var;
         // Aktualizacja wag
-        for (int k = 0; k < K; k++)
-            weights[base + k] *= (1.0f - alpha);
         weights[base + hit] += alpha;
     }
     else
     {
-        // Aktualizacja wag
-        for (int k = 0; k < K; k++) {
-            weights[base + k] *= (1.0f - alpha);
-        }
         // Znalezienie najsłabszego komponentu
         int weak = 0;
         float worst = weights[base] / sqrt(vars[base]);
