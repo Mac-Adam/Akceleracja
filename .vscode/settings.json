@@ -1,0 +1,5 @@
+{
+    "[opencl]": {
+        "editor.formatOnSave": false
+    }
+}

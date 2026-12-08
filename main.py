@@ -29,8 +29,15 @@ def parse_args():
         default=os.path.join(os.path.dirname(__file__), "gmm_kernel.cl"),
         help="Path to the OpenCL GMM kernel file",
     )
-    parser.add_argument("--gmm-k", type=int, default=3, help="Number of Gaussians per pixel")
+    parser.add_argument(
+        "--gmm-k", type=int, default=3,
+        help="Gaussians per pixel (maximum for the adaptive kernel)",
+    )
     parser.add_argument("--gmm-alpha", type=float, default=0.01, help="GMM learning rate in (0, 1)")
+    parser.add_argument(
+        "--gmm-complexity-prior", type=float, default=0.05,
+        help="Complexity reduction prior for the adaptive GMM",
+    )
     parser.add_argument(
         "--fps-limit",
         type=int,
@@ -68,6 +75,7 @@ def main():
             kernel_path=args.kernel,
             num_gaussians=args.gmm_k,
             alpha=args.gmm_alpha,
+            complexity_prior=args.gmm_complexity_prior,
         )
     else:
         pipeline = module.Pipeline()
